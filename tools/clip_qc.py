@@ -16,6 +16,8 @@ import re
 import subprocess
 import sys
 
+__version__ = "0.1.0"
+
 
 def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
@@ -229,17 +231,23 @@ def qc_one(path, cue, reference, out_dir):
 
 def main():
     ap = argparse.ArgumentParser(description="Clip QC Checker")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("clips", nargs="+", help="video file(s)")
     ap.add_argument("--cue", type=float, default=None, help="narration cue seconds")
     ap.add_argument("--reference", default=None, help="reference image path to note in the report")
     ap.add_argument("--out", default="qc_out", help="output folder")
     args = ap.parse_args()
+    if args.cue is not None and args.cue < 0:
+        ap.error("--cue must not be negative")
+    missing = [clip for clip in args.clips if not os.path.exists(clip)]
+    for clip in missing:
+        print(f"NOT FOUND: {clip}", file=sys.stderr)
+    if missing:
+        return 2
     for clip in args.clips:
-        if not os.path.exists(clip):
-            print(f"NOT FOUND: {clip}", file=sys.stderr)
-            continue
         qc_one(clip, args.cue, args.reference, args.out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

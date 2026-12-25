@@ -1,8 +1,23 @@
 # Narration Video Toolkit
 
+[![Tests](https://github.com/syedhmmd7878-dotcom/narration-video-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/syedhmmd7878-dotcom/narration-video-toolkit/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)
+
 Small, dependency-light Python tools for narration-led video production.
 They help creators turn a script into scene-sized narration beats and check
 generated clips before editing.
+
+## Quick start
+
+```bash
+git clone https://github.com/syedhmmd7878-dotcom/narration-video-toolkit.git
+cd narration-video-toolkit
+python3 -m pip install -r requirements.txt
+python3 tools/split_beats.py examples/sample_script.txt --out beats_out
+```
+
+Clip QC also requires FFmpeg and ffprobe on your `PATH`.
 
 ## Tools
 
@@ -59,10 +74,10 @@ reviewing the contact sheet and playing the clip at natural speed.
 - FFmpeg and ffprobe for Clip QC
 - Pillow for motion measurement and labelled contact sheets
 
-Install Pillow with:
+Install the Python dependency with:
 
 ```bash
-python3 -m pip install Pillow
+python3 -m pip install -r requirements.txt
 ```
 
 ## Why this exists
@@ -73,6 +88,17 @@ into the edit, or a scene does not show what the narration describes. This
 toolkit separates measurable technical checks from human creative judgement,
 so defects are caught before assembly without pretending automation can make
 every quality decision.
+
+## Development
+
+Run the test suite with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+See [ROADMAP.md](ROADMAP.md) for planned work and
+[CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Contributing
 

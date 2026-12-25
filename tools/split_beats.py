@@ -26,6 +26,8 @@ import os
 import re
 import sys
 
+__version__ = "0.1.0"
+
 SENTENCE_RE = re.compile(r"[^.?!…]+[.?!…]*", re.S)
 CLAUSE_RE = re.compile(r"[^,;—]+[,;—]*", re.S)
 
@@ -91,6 +93,7 @@ def srt_time(sec):
 
 def main():
     ap = argparse.ArgumentParser(description="Narration Beat Splitter")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("script", help="narration text file")
     ap.add_argument("--wps", type=float, default=2.9,
                     help="words per second (default 2.9)")
@@ -102,7 +105,12 @@ def main():
                     help="do not merge short clause fragments")
     ap.add_argument("--out", default="beats_out")
     args = ap.parse_args()
-
+    if args.wps <= 0:
+        ap.error("--wps must be greater than 0")
+    if args.max_cue <= 0:
+        ap.error("--max-cue must be greater than 0")
+    if args.start_scene < 1:
+        ap.error("--start-scene must be at least 1")
     if not os.path.exists(args.script):
         sys.exit(f"Script file not found: {args.script}")
     text = open(args.script, encoding="utf-8").read()
