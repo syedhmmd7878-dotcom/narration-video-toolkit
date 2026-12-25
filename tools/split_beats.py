@@ -5,7 +5,8 @@ Splits a script into scene-sized narration beats with estimated cue
 durations for video-generation and editing workflows.
 
 Splitting rules:
-  1. Split at sentence boundaries (. ? ! …). Sentences are never merged,
+  1. Split at sentence boundaries (. ? ! … । ॥), preserving decimal numbers.
+     Blank lines also end a beat without adding punctuation. Sentences are never merged,
      preserving intentionally short narration cues.
   2. If a sentence exceeds --max-cue, split it at clause boundaries
      (, ; —). Very short clause fragments (<1.2s) merge with the next
@@ -28,7 +29,7 @@ import sys
 
 __version__ = "0.1.0"
 
-SENTENCE_RE = re.compile(r"[^.?!…]+[.?!…]*", re.S)
+SENTENCE_RE = re.compile(r"(?:(?<=\d)\.(?=\d)|[^.?!…।॥])+[.?!…।॥]*", re.S)
 CLAUSE_RE = re.compile(r"[^,;—]+[,;—]*", re.S)
 
 
@@ -70,10 +71,13 @@ def split_long_sentence(sentence, wps, max_cue, keep_short):
 
 
 def split_script(text, wps, max_cue, keep_short):
-    # Join lines with spaces; treat a blank line as a sentence break
-    text = re.sub(r"\n\s*\n", ". ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    sentences = [s.strip() for s in SENTENCE_RE.findall(text) if s.strip()]
+    # Preserve punctuation: blank lines are boundaries, not synthetic periods.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    paragraphs = re.split(r"\n[ \t]*\n", text)
+    sentences = []
+    for paragraph in paragraphs:
+        paragraph = re.sub(r"\s+", " ", paragraph).strip()
+        sentences.extend(s.strip() for s in SENTENCE_RE.findall(paragraph) if s.strip())
     beats = []
     for s in sentences:
         if est_cue(s, wps) > max_cue:

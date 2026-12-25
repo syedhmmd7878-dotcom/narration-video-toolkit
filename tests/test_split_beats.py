@@ -36,6 +36,32 @@ class SplitBeatsTests(unittest.TestCase):
         self.assertGreater(len(beats), 1)
         self.assertTrue(all(split_beats.est_cue(beat, 2.0) <= 4.0 for beat in beats))
 
+    def test_hindi_sentence_boundaries(self):
+        beats = split_beats.split_script(
+            "सुबह हुई। बाजार खुला॥ लोग आए!", 2.9, 9.0, False
+        )
+        self.assertEqual(beats, ["सुबह हुई।", "बाजार खुला॥", "लोग आए!"])
+
+    def test_decimal_points_stay_inside_numbers(self):
+        beats = split_beats.split_script(
+            "The cue lasts 3.85 seconds. Speed is 2.9 words per second.",
+            2.9, 9.0, False,
+        )
+        self.assertEqual(beats, [
+            "The cue lasts 3.85 seconds.", "Speed is 2.9 words per second."
+        ])
+
+    def test_paragraph_boundaries_do_not_add_punctuation(self):
+        beats = split_beats.split_script(
+            "Pehla scene\r\n  \r\nDusra scene.\n\nTeesra scene",
+            2.9, 9.0, False,
+        )
+        self.assertEqual(beats, ["Pehla scene", "Dusra scene.", "Teesra scene"])
+
+    def test_single_newline_is_not_a_sentence_boundary(self):
+        beats = split_beats.split_script("Aaj subah\nbazaar khula.", 2.9, 9.0, False)
+        self.assertEqual(beats, ["Aaj subah bazaar khula."])
+
     def test_srt_time_format(self):
         self.assertEqual(split_beats.srt_time(65.432), "00:01:05,432")
 
