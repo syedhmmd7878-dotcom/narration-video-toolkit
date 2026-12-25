@@ -1,0 +1,85 @@
+# Narration Video Toolkit
+
+Small, dependency-light Python tools for narration-led video production.
+They help creators turn a script into scene-sized narration beats and check
+generated clips before editing.
+
+## Tools
+
+### Narration Beat Splitter
+
+Splits a narration script into scene beats and estimates each cue duration
+from a configurable words-per-second rate. It writes:
+
+- `beats.json` for production tools and prompt workflows
+- `beats.md` as a readable scene table
+- `subtitles.srt` with estimated subtitle timing
+
+```bash
+python3 tools/split_beats.py examples/sample_script.txt --out beats_out
+```
+
+Useful options:
+
+```bash
+python3 tools/split_beats.py script.txt --wps 2.9 --max-cue 9 --prefix SCENE
+```
+
+Timing is an estimate. Recorded narration remains the source of truth for
+final cue durations.
+
+### Clip QC Checker
+
+Checks generated video clips for:
+
+- duration and narration-cue coverage, including a 0.5-second handle
+- resolution, aspect ratio, frame rate and codec
+- visible motion between sampled frames
+- freeze and black segments
+- audio-stream presence and volume
+- a labelled contact sheet for human review
+
+```bash
+python3 tools/clip_qc.py clip.mp4 --cue 3.85 --out qc_out
+```
+
+Multiple clips can be checked in one run:
+
+```bash
+python3 tools/clip_qc.py scene-01.mp4 scene-02.mp4 --out qc_out
+```
+
+The checker does not claim to judge character identity, clothing continuity,
+historical accuracy or narration-visual match. Those decisions still require
+reviewing the contact sheet and playing the clip at natural speed.
+
+## Requirements
+
+- Python 3.10 or newer
+- FFmpeg and ffprobe for Clip QC
+- Pillow for motion measurement and labelled contact sheets
+
+Install Pillow with:
+
+```bash
+python3 -m pip install Pillow
+```
+
+## Why this exists
+
+AI-generated narration videos often fail in predictable ways: a clip is
+shorter than its narration cue, movement is nearly static, a freeze slips
+into the edit, or a scene does not show what the narration describes. This
+toolkit separates measurable technical checks from human creative judgement,
+so defects are caught before assembly without pretending automation can make
+every quality decision.
+
+## Contributing
+
+Bug reports, sample scripts, additional language examples and focused pull
+requests are welcome. Please include the command you ran and the relevant
+output when reporting a problem.
+
+## License
+
+MIT. See `LICENSE`.

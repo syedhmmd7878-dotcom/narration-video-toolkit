@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+beats_out/
+qc_out/
+.DS_Store
