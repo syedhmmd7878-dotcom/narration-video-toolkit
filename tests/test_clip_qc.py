@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,7 @@ class ClipQcIntegrationTests(unittest.TestCase):
             self.assertEqual(verdict, "PASS")
             self.assertTrue((out / "scene_qc.md").exists())
             self.assertTrue((out / "scene_contact.jpg").exists())
+            self.assertFalse((out / "scene_qc.json").exists())
 
     def test_short_clip_is_flagged_for_cue(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,10 +74,38 @@ class ClipQcIntegrationTests(unittest.TestCase):
             clip = tmp_path / "scene.mp4"
             out = tmp_path / "qc"
             self.make_clip(clip)
-            verdict = clip_qc.qc_one(str(clip), cue=3.0, reference=None, out_dir=str(out))
+            verdict = clip_qc.qc_one(
+                str(clip), cue=3.0, reference=None, out_dir=str(out), write_json=True
+            )
             self.assertEqual(verdict, "CHECK")
             report = (out / "scene_qc.md").read_text(encoding="utf-8")
             self.assertIn("Cue coverage FAIL", report)
+            payload = json.loads((out / "scene_qc.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["schema_version"], 1)
+            self.assertEqual(payload["verdict"], "CHECK")
+            self.assertEqual(payload["measured"]["width"], 1280)
+            self.assertEqual(payload["measured"]["height"], 720)
+            self.assertEqual(payload["cue"]["cue_s"], 3.0)
+            self.assertEqual(payload["cue"]["required_clip_s"], 3.5)
+            self.assertIsNotNone(payload["motion"]["mean_frame_diff"])
+            self.assertTrue(
+                any(check["status"] == "CHECK" for check in payload["checks"])
+            )
+
+    def test_json_report_for_passing_clip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            clip = tmp_path / "scene.mp4"
+            out = tmp_path / "qc"
+            self.make_clip(clip)
+            verdict = clip_qc.qc_one(
+                str(clip), cue=1.0, reference=None, out_dir=str(out), write_json=True
+            )
+            self.assertEqual(verdict, "PASS")
+            payload = json.loads((out / "scene_qc.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["verdict"], "PASS")
+            self.assertEqual(payload["clip"]["name"], "scene.mp4")
+            self.assertFalse(payload["audio"]["present"])
 
 
 if __name__ == "__main__":

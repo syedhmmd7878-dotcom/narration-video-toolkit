@@ -58,6 +58,13 @@ Checks generated video clips for:
 python3 tools/clip_qc.py clip.mp4 --cue 3.85 --out qc_out
 ```
 
+Add `--json` to also write a structured `<clip>_qc.json` report for
+automation and episode-level summaries:
+
+```bash
+python3 tools/clip_qc.py clip.mp4 --cue 3.85 --json --out qc_out
+```
+
 Multiple clips can be checked in one run:
 
 ```bash

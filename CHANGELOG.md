@@ -6,6 +6,7 @@ All notable changes to this project will be documented here.
 
 ### Added
 
+- Optional structured JSON output for Clip QC reports with `--json`.
 - Automated tests for narration splitting and clip QC.
 - GitHub Actions test workflow for Python 3.10, 3.11 and 3.12.
 - Bug report, feature request and pull request templates.

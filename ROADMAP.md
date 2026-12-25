@@ -10,7 +10,6 @@ adding larger features.
 - Add examples for Hindi, Roman Hindi and English narration scripts.
 - Document a complete script-to-QC workflow.
 - Improve error messages when FFmpeg or Pillow is missing.
-- Add JSON output for Clip QC reports.
 
 ## Later
 

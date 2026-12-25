@@ -104,7 +104,7 @@ def contact_sheet(frame_paths, labels, out_jpg):
         return f"contact sheet failed: {e}"
 
 
-def qc_one(path, cue, reference, out_dir):
+def qc_one(path, cue, reference, out_dir, write_json=False):
     os.makedirs(out_dir, exist_ok=True)
     name = os.path.splitext(os.path.basename(path))[0]
     info = probe(path)
@@ -151,6 +151,7 @@ def qc_one(path, cue, reference, out_dir):
             frame_paths.append(fp)
             labels.append(f"{t:.2f}s ({int(f*100)}%)")
     diffs, motion_method = frame_motion(frame_paths)
+    mean_diff = None
     motion_text = "not measured"
     if diffs:
         mean_diff = sum(diffs) / len(diffs)
@@ -178,8 +179,15 @@ def qc_one(path, cue, reference, out_dir):
     else:
         checks.append(("PASS", "No black segment detected"))
 
+    audio = {"present": False, "codec": None, "mean_volume_db": None, "max_volume_db": None}
     if a:
         mean_v, max_v = audio_mean_volume(path)
+        audio = {
+            "present": True,
+            "codec": a.get("codec_name"),
+            "mean_volume_db": mean_v,
+            "max_volume_db": max_v,
+        }
         checks.append(("INFO", f"Audio stream present ({a.get('codec_name')}, mean {mean_v} dB, max {max_v} dB). "
                                 f"Recorded for review; whether to keep or mute it is an editing decision."))
     else:
@@ -217,14 +225,65 @@ def qc_one(path, cue, reference, out_dir):
     lines.append("- Check the contact sheet visually for watermarks, text and anachronistic objects.")
     report = "\n".join(lines) + "\n"
     report_path = os.path.join(out_dir, f"{name}_qc.md")
-    with open(report_path, "w") as fh:
+    with open(report_path, "w", encoding="utf-8") as fh:
         fh.write(report)
+
+    json_path = None
+    if write_json:
+        json_path = os.path.join(out_dir, f"{name}_qc.json")
+        payload = {
+            "schema_version": 1,
+            "tool": {"name": "clip_qc", "version": __version__},
+            "clip": {"path": path, "name": os.path.basename(path)},
+            "verdict": verdict,
+            "measured": {
+                "duration_s": round(dur, 3),
+                "width": width,
+                "height": height,
+                "aspect_ratio": round(ar, 6),
+                "fps": fps,
+                "codec": codec,
+                "size_mb": round(size_mb, 6),
+            },
+            "cue": None if cue is None else {
+                "cue_s": cue,
+                "required_clip_s": round(cue + 0.5, 3),
+                "handle_s": 0.5,
+            },
+            "motion": {
+                "mean_frame_diff": None if mean_diff is None else round(mean_diff, 6),
+                "pairwise_frame_diffs": [] if not diffs else [round(d, 6) for d in diffs],
+                "method": motion_method,
+            },
+            "segments": {
+                "freeze": [
+                    {"start_s": start, "end_s": None if end == "end" else end}
+                    for start, end in freeze
+                ],
+                "black": [
+                    {"start_s": start, "end_s": None if end == "end" else end}
+                    for start, end in black
+                ],
+            },
+            "audio": audio,
+            "reference": reference,
+            "contact_sheet": {"path": sheet_path, "method": sheet_method},
+            "checks": [
+                {"status": status, "message": message}
+                for status, message in checks
+            ],
+        }
+        with open(json_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
 
     print(f"{os.path.basename(path)}: {verdict} | {dur:.3f}s {width}x{height} {fps}fps {codec} | motion: {motion_text}")
     for s, t in checks:
         if s == "CHECK":
             print(f"  CHECK: {t}")
     print(f"  report: {report_path}")
+    if json_path:
+        print(f"  json report: {json_path}")
     print(f"  contact sheet: {sheet_path}")
     return verdict
 
@@ -236,6 +295,8 @@ def main():
     ap.add_argument("--cue", type=float, default=None, help="narration cue seconds")
     ap.add_argument("--reference", default=None, help="reference image path to note in the report")
     ap.add_argument("--out", default="qc_out", help="output folder")
+    ap.add_argument("--json", action="store_true",
+                    help="also write a structured <clip>_qc.json report")
     args = ap.parse_args()
     if args.cue is not None and args.cue < 0:
         ap.error("--cue must not be negative")
@@ -245,7 +306,7 @@ def main():
     if missing:
         return 2
     for clip in args.clips:
-        qc_one(clip, args.cue, args.reference, args.out)
+        qc_one(clip, args.cue, args.reference, args.out, write_json=args.json)
     return 0
 
 
