@@ -115,3 +115,18 @@ class SplitBeatsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExampleScriptTests(unittest.TestCase):
+    def test_multilingual_examples_have_four_beats(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        cases = [
+            ("hindi_devanagari.txt", 2.9),
+            ("roman_hindi.txt", 2.9),
+            ("english.txt", 2.6),
+        ]
+        for filename, wps in cases:
+            with self.subTest(filename=filename):
+                text = (examples / filename).read_text(encoding="utf-8")
+                beats = split_beats.split_script(text, wps, 9.0, False)
+                self.assertEqual(len(beats), 4)

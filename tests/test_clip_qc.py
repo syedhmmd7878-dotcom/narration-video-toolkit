@@ -110,3 +110,58 @@ class ClipQcIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BatchQcTests(unittest.TestCase):
+    def make_clip(self, path):
+        ClipQcIntegrationTests().make_clip(path)
+
+    def test_batch_qc_multi_scene_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            clips = tmp_path / "clips"
+            out = tmp_path / "qc"
+            clips.mkdir()
+            self.make_clip(clips / "SCENE_S01.mp4")
+            self.make_clip(clips / "custom-name.mp4")
+            beats = tmp_path / "beats.json"
+            beats.write_text(json.dumps([
+                {"scene": "SCENE_S01", "cue_s": 1.0},
+                {"scene": "SCENE_S02", "cue_s": 3.0, "clip": "custom-name.mp4"},
+            ]), encoding="utf-8")
+
+            exit_code = clip_qc.batch_qc(
+                str(beats), str(clips), str(out), write_json=True
+            )
+
+            self.assertEqual(exit_code, 1)
+            summary = json.loads(
+                (out / "episode_qc_summary.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(summary["total_scenes"], 2)
+            self.assertEqual(summary["passed"], 1)
+            self.assertEqual(summary["needs_check"], 1)
+            self.assertEqual(summary["missing_or_unmatched"], 0)
+            self.assertTrue((out / "episode_qc_summary.md").exists())
+            self.assertTrue((out / "SCENE_S01_qc.json").exists())
+            self.assertTrue((out / "custom-name_qc.json").exists())
+
+    def test_batch_qc_missing_clip_is_clear_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            clips = tmp_path / "clips"
+            out = tmp_path / "qc"
+            clips.mkdir()
+            beats = tmp_path / "beats.json"
+            beats.write_text(json.dumps([
+                {"scene": "SCENE_S01", "cue_s": 1.0},
+            ]), encoding="utf-8")
+
+            exit_code = clip_qc.batch_qc(str(beats), str(clips), str(out))
+
+            self.assertEqual(exit_code, 2)
+            summary = json.loads(
+                (out / "episode_qc_summary.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(summary["missing_or_unmatched"], 1)
+            self.assertIn("no clip matched scene SCENE_S01", summary["errors"][0])

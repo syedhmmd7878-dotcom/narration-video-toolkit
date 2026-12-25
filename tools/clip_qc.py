@@ -16,7 +16,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 def run(cmd):
@@ -288,18 +288,197 @@ def qc_one(path, cue, reference, out_dir, write_json=False):
     return verdict
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm"}
+
+
+def _scene_clip_candidates(scene):
+    """Return filename stems that can identify a scene's clip."""
+    scene = str(scene).strip()
+    candidates = {scene, scene.replace("_", "-"), scene.replace("-", "_")}
+    match = re.search(r"S(\d+)$", scene, flags=re.IGNORECASE)
+    if match:
+        number = int(match.group(1))
+        candidates.update({f"S{number:02d}", f"S{number}", f"scene-{number:02d}", f"scene_{number:02d}"})
+    return {candidate.lower() for candidate in candidates if candidate}
+
+
+def find_clip_for_scene(scene, clips_dir):
+    """Find one clip whose filename stem matches a scene identifier."""
+    candidates = _scene_clip_candidates(scene)
+    matches = []
+    for entry in sorted(os.listdir(clips_dir)):
+        path = os.path.join(clips_dir, entry)
+        stem, extension = os.path.splitext(entry)
+        if os.path.isfile(path) and extension.lower() in VIDEO_EXTENSIONS:
+            if stem.lower() in candidates:
+                matches.append(path)
+    if len(matches) > 1:
+        raise ValueError(
+            f"scene {scene} matches multiple clips: {', '.join(matches)}; "
+            "rename the clips or add an explicit 'clip' field in beats.json"
+        )
+    return matches[0] if matches else None
+
+
+def load_beats(path):
+    """Load and validate a beats.json file produced by split_beats.py."""
+    with open(path, encoding="utf-8") as fh:
+        beats = json.load(fh)
+    if not isinstance(beats, list) or not beats:
+        raise ValueError("beats file must contain a non-empty JSON list")
+    seen = set()
+    for index, beat in enumerate(beats, 1):
+        if not isinstance(beat, dict):
+            raise ValueError(f"beat {index} is not a JSON object")
+        scene = beat.get("scene")
+        if not scene or not isinstance(scene, str):
+            raise ValueError(f"beat {index} is missing a string 'scene' field")
+        if scene in seen:
+            raise ValueError(f"duplicate scene in beats file: {scene}")
+        seen.add(scene)
+        cue = beat.get("cue_s")
+        if not isinstance(cue, (int, float)) or isinstance(cue, bool) or cue < 0:
+            raise ValueError(f"scene {scene} has an invalid 'cue_s' value: {cue!r}")
+    return beats
+
+
+def batch_qc(beats_path, clips_dir, out_dir, write_json=False):
+    """QC every scene in beats.json and write an episode summary.
+
+    Returns 0 when every clip passes, 1 when a checked clip needs review,
+    and 2 when input is missing or a scene cannot be matched to a clip.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    results = []
+    errors = []
+    try:
+        beats = load_beats(beats_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        errors.append(f"Could not load beats file {beats_path}: {exc}")
+        beats = []
+    if beats and not os.path.isdir(clips_dir):
+        errors.append(f"Clips directory not found: {clips_dir}")
+        beats = []
+
+    for beat in beats:
+        scene = beat["scene"]
+        cue = float(beat["cue_s"])
+        explicit = beat.get("clip") or beat.get("video") or beat.get("file")
+        try:
+            if explicit:
+                clip = explicit if os.path.isabs(explicit) else os.path.join(clips_dir, explicit)
+                if not os.path.isfile(clip):
+                    raise ValueError(f"clip not found: {clip}")
+            else:
+                clip = find_clip_for_scene(scene, clips_dir)
+                if clip is None:
+                    raise ValueError(
+                        f"no clip matched scene {scene} in {clips_dir}; "
+                        "name it after the scene or add an explicit 'clip' field"
+                    )
+        except (OSError, ValueError) as exc:
+            message = f"{scene}: {exc}"
+            errors.append(message)
+            results.append({
+                "scene": scene, "cue_s": cue, "clip": explicit,
+                "verdict": "MISSING", "error": str(exc),
+            })
+            print(f"ERROR: {message}", file=sys.stderr)
+            continue
+
+        verdict = qc_one(clip, cue, None, out_dir, write_json=write_json)
+        stem = os.path.splitext(os.path.basename(clip))[0]
+        result = {
+            "scene": scene,
+            "cue_s": cue,
+            "clip": clip,
+            "verdict": verdict,
+            "report": os.path.join(out_dir, f"{stem}_qc.md"),
+            "contact_sheet": os.path.join(out_dir, f"{stem}_contact.jpg"),
+        }
+        if write_json:
+            result["json_report"] = os.path.join(out_dir, f"{stem}_qc.json")
+        results.append(result)
+
+    passed = sum(1 for result in results if result["verdict"] == "PASS")
+    checked = sum(1 for result in results if result["verdict"] == "CHECK")
+    missing = sum(1 for result in results if result["verdict"] == "MISSING")
+    summary = {
+        "schema_version": 1,
+        "tool": {"name": "clip_qc", "version": __version__},
+        "beats_file": beats_path,
+        "clips_dir": clips_dir,
+        "total_scenes": len(results),
+        "passed": passed,
+        "needs_check": checked,
+        "missing_or_unmatched": missing,
+        "errors": errors,
+        "results": results,
+    }
+    summary_json = os.path.join(out_dir, "episode_qc_summary.json")
+    with open(summary_json, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+    lines = [
+        "# Episode QC Summary",
+        "",
+        f"- Scenes: {len(results)}",
+        f"- PASS: {passed}",
+        f"- CHECK: {checked}",
+        f"- Missing/unmatched: {missing}",
+        "",
+        "| Scene | Cue | Clip | Verdict |",
+        "|---|---:|---|---|",
+    ]
+    for result in results:
+        lines.append(
+            f"| {result['scene']} | {result['cue_s']:.2f}s | "
+            f"{result.get('clip') or '—'} | {result['verdict']} |"
+        )
+    if errors:
+        lines.extend(["", "## Errors", ""])
+        lines.extend(f"- {error}" for error in errors)
+    summary_md = os.path.join(out_dir, "episode_qc_summary.md")
+    with open(summary_md, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+    print(f"Episode QC: {passed} PASS, {checked} CHECK, {missing} missing/unmatched")
+    print(f"  summary: {summary_md}")
+    print(f"  summary json: {summary_json}")
+    if errors or missing:
+        return 2
+    if checked:
+        return 1
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Clip QC Checker")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    ap.add_argument("clips", nargs="+", help="video file(s)")
+    ap.add_argument("clips", nargs="*", help="video file(s)")
     ap.add_argument("--cue", type=float, default=None, help="narration cue seconds")
     ap.add_argument("--reference", default=None, help="reference image path to note in the report")
     ap.add_argument("--out", default="qc_out", help="output folder")
     ap.add_argument("--json", action="store_true",
                     help="also write a structured <clip>_qc.json report")
+    ap.add_argument("--beats", default=None,
+                    help="batch-check scenes from a beats.json file")
+    ap.add_argument("--clips-dir", default=".",
+                    help="folder containing scene clips for --beats (default: current folder)")
     args = ap.parse_args()
     if args.cue is not None and args.cue < 0:
         ap.error("--cue must not be negative")
+    if args.beats:
+        if args.clips:
+            ap.error("do not pass clip files together with --beats")
+        if args.cue is not None:
+            ap.error("--cue cannot be combined with --beats; cues come from beats.json")
+        if args.reference:
+            ap.error("--reference cannot be combined with --beats")
+        return batch_qc(args.beats, args.clips_dir, args.out, write_json=args.json)
+    if not args.clips:
+        ap.error("pass at least one clip, or use --beats beats.json")
     missing = [clip for clip in args.clips if not os.path.exists(clip)]
     for clip in missing:
         print(f"NOT FOUND: {clip}", file=sys.stderr)

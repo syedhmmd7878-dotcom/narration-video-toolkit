@@ -34,6 +34,9 @@ from a configurable words-per-second rate. It writes:
 python3 tools/split_beats.py examples/sample_script.txt --out beats_out
 ```
 
+Original Hindi (Devanagari), Roman Hindi and English examples, with suggested
+words-per-second starting rates, are in [`examples/`](examples/README.md).
+
 Useful options:
 
 ```bash
@@ -70,6 +73,19 @@ Multiple clips can be checked in one run:
 ```bash
 python3 tools/clip_qc.py scene-01.mp4 scene-02.mp4 --out qc_out
 ```
+
+For a full episode, batch-check the `beats.json` produced by the splitter.
+Name clips after their scenes (for example `SCENE_S01.mp4`) or add an
+explicit `"clip"` field to each scene in the JSON:
+
+```bash
+python3 tools/clip_qc.py --beats beats_out/beats.json --clips-dir clips --json --out qc_out
+```
+
+Batch mode writes one report and contact sheet per clip plus
+`episode_qc_summary.md` and `episode_qc_summary.json`. It exits with `0`
+when every scene passes, `1` when a clip needs review, and `2` when a scene
+is missing or cannot be matched to a clip.
 
 The checker does not claim to judge character identity, clothing continuity,
 historical accuracy or narration-visual match. Those decisions still require

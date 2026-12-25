@@ -7,13 +7,11 @@ adding larger features.
 ## Near term
 
 - Collect feedback from creators using AI-generated narration clips.
-- Add examples for Hindi, Roman Hindi and English narration scripts.
 - Document a complete script-to-QC workflow.
 - Improve error messages when FFmpeg or Pillow is missing.
 
 ## Later
 
-- Batch QC from a beats JSON file, using each scene's cue duration.
 - Optional CSV summary for a full episode's clips.
 - Configurable aspect-ratio and resolution expectations.
 - Additional subtitle export options.
